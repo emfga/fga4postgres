@@ -269,7 +269,12 @@ BEGIN
           f_type, f_rel, ctx, req_ctx, depth, visited, cap));
       ELSIF row.subject_id
               = '00000000-0000-0000-0000-000000000000' THEN
-        acc.wild := true;
+        -- A union, not a flag: a direct wildcard grants everyone
+        -- outright, so it clears the exceptions an earlier
+        -- userset row carried (`[user:*, group#allowed]` with bob
+        -- banned in the group still grants bob).
+        acc := fga._lu_union(acc,
+          ('{}', true, '{}')::fga._lu_set);
       ELSE
         acc := fga._lu_union(acc, (
           ARRAY[(row.subject_type, row.subject_id,
