@@ -2057,7 +2057,13 @@ BEGIN
   obj := format('SELECT %1$s.x FROM ((%2$s)) AS %1$s(x)', q,
     array_to_string(o, E')\n' || op || E'\n('));
   IF op = 'EXCEPT' THEN
-    sub := s[1];
+    -- When the base's wildcard holds, the subtract side's own
+    -- exceptions survive it (user:* but not (user:* but not
+    -- {alice}) is {alice}), so its candidates join the base's; the
+    -- emitter's check keeps only the ones that survive.
+    sub := format(E'SELECT %1$s.x FROM ((%2$s)\nUNION\n'
+      '(SELECT e.x FROM (%3$s) AS e(x) WHERE %4$s)) AS %1$s(x)',
+      q, s[1], s[2], w[1]);
     wild := format('(%s AND NOT %s)', w[1], w[2]);
     chk := format('(%s AND NOT %s)', c[1], c[2]);
   ELSE
