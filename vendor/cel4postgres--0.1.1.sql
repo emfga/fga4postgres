@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS cel.schema_version (
 );
 
 INSERT INTO cel.schema_version (version)
-VALUES ('0.1.0')
+VALUES ('0.1.1')
 ON CONFLICT (version) DO NOTHING;
 
 -- The installed schema version. IMMUTABLE is deliberately wrong for
@@ -5509,7 +5509,22 @@ AS $$
 $$;
 
 -- Relations: four shared impls over cel._compare, which already
--- implements the numeric cross-type matrix and NaN unorderability.
+-- implements the numeric cross-type matrix. NaN is screened first:
+-- a relation with a NaN operand is false, not an error, as in
+-- IEEE 754 and cel-go's relation bindings (measured v0.33.5:
+-- `n < 1.0`, `n <= n`, `!(n < 1.0)` give false, false, true). The
+-- three-way _compare still errors on NaN, because the callers that
+-- need an order (math.greatest, sort) have none to give.
+
+CREATE OR REPLACE FUNCTION cel._any_nan(a jsonb, b jsonb)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE PARALLEL SAFE
+SET search_path = cel, pg_temp
+AS $$
+  SELECT (a ->> '@t' = 'double' AND a ->> 'v' = 'NaN')
+      OR (b ->> '@t' = 'double' AND b ->> 'v' = 'NaN');
+$$;
 
 CREATE OR REPLACE FUNCTION cel._f_lt(args jsonb[])
 RETURNS jsonb
@@ -5518,8 +5533,12 @@ IMMUTABLE PARALLEL SAFE
 SET search_path = cel, pg_temp
 AS $$
 DECLARE
-  c jsonb := cel._compare(args[1], args[2]);
+  c jsonb;
 BEGIN
+  IF cel._any_nan(args[1], args[2]) THEN
+    RETURN cel._bool_val(false);
+  END IF;
+  c := cel._compare(args[1], args[2]);
   IF cel._is_error(c) THEN RETURN c; END IF;
   RETURN cel._bool_val((c ->> 'v')::int < 0);
 END;
@@ -5532,8 +5551,12 @@ IMMUTABLE PARALLEL SAFE
 SET search_path = cel, pg_temp
 AS $$
 DECLARE
-  c jsonb := cel._compare(args[1], args[2]);
+  c jsonb;
 BEGIN
+  IF cel._any_nan(args[1], args[2]) THEN
+    RETURN cel._bool_val(false);
+  END IF;
+  c := cel._compare(args[1], args[2]);
   IF cel._is_error(c) THEN RETURN c; END IF;
   RETURN cel._bool_val((c ->> 'v')::int <= 0);
 END;
@@ -5546,8 +5569,12 @@ IMMUTABLE PARALLEL SAFE
 SET search_path = cel, pg_temp
 AS $$
 DECLARE
-  c jsonb := cel._compare(args[1], args[2]);
+  c jsonb;
 BEGIN
+  IF cel._any_nan(args[1], args[2]) THEN
+    RETURN cel._bool_val(false);
+  END IF;
+  c := cel._compare(args[1], args[2]);
   IF cel._is_error(c) THEN RETURN c; END IF;
   RETURN cel._bool_val((c ->> 'v')::int > 0);
 END;
@@ -5560,8 +5587,12 @@ IMMUTABLE PARALLEL SAFE
 SET search_path = cel, pg_temp
 AS $$
 DECLARE
-  c jsonb := cel._compare(args[1], args[2]);
+  c jsonb;
 BEGIN
+  IF cel._any_nan(args[1], args[2]) THEN
+    RETURN cel._bool_val(false);
+  END IF;
+  c := cel._compare(args[1], args[2]);
   IF cel._is_error(c) THEN RETURN c; END IF;
   RETURN cel._bool_val((c ->> 'v')::int >= 0);
 END;
@@ -7657,7 +7688,7 @@ ON CONFLICT DO NOTHING;
 -- The optionals extension, part one: the optional_type opaque type
 -- and the optional.of / optional.ofNonZeroValue / optional.none /
 -- value / hasValue functions (cel-go cel/library.go optionals, pinned
--- v0.33.1, library version 4). Part two, further down, adds the
+-- v0.33.5, library version 4). Part two, further down, adds the
 -- optional-syntax sugar (x.?f, [?x], {?k: v}), or / orValue, and the
 -- optMap/optFlatMap macros.
 --
@@ -9716,7 +9747,7 @@ ON CONFLICT DO NOTHING;
 
 -- ---- sql/140_ext_lists.sql ----
 
--- The lists extension (cel-go ext/lists.go at the pinned v0.33.1,
+-- The lists extension (cel-go ext/lists.go at the pinned v0.33.5,
 -- library version 5): slice, flatten, sort, sortBy (macro over
 -- @sortByAssociatedKeys), lists.range, reverse, distinct, and the
 -- membership tests hasOnly / hasAny / hasAll / hasExactly.
@@ -10226,7 +10257,7 @@ ON CONFLICT DO NOTHING;
 -- ---- sql/150_ext_encoders.sql ----
 
 -- The encoders extension (cel-go ext/encoders.go at the pinned
--- v0.33.1): base64.encode / base64.decode, and from library version
+-- v0.33.5): base64.encode / base64.decode, and from library version
 -- 2 their URL-safe twins base64.encodeUrl / base64.decodeUrl.
 -- Registered under the 'encoders' env.
 --

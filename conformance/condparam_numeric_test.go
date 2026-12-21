@@ -15,7 +15,9 @@ import (
 // its range was clamped to the bound, so `x == 2^63-1` granted for
 // a larger x) and GHSA-jrgh-3793-rjvj (a double spelled "-Inf"
 // parsed to an infinity, which inverts a negated bound such as
-// `!(x > 1000.0)`). Both now refuse the value at conversion.
+// `!(x > 1000.0)`). Both now refuse the value at conversion. A NaN
+// can still arise inside an expression, and relations over it are
+// false, as in cel-go.
 // Every case runs through request context and through a tuple's
 // condition context, the two places a caller supplies it.
 const numericParamDSL = `model
@@ -26,6 +28,7 @@ type doc
     define dbl: [user with dcond]
     define int_max: [user with icond]
     define uint_big: [user with ucond]
+    define nan_rel: [user with ncond]
 condition dcond(x: double) {
   !(x > 1000.0)
 }
@@ -34,6 +37,9 @@ condition icond(x: int) {
 }
 condition ucond(x: uint) {
   x > 9223372036854775807u
+}
+condition ncond(x: double) {
+  !((x - x) / (x - x) < 1.0)
 }`
 
 func TestConditionParamNumericEdges(t *testing.T) {
@@ -77,6 +83,11 @@ func TestConditionParamNumericEdges(t *testing.T) {
 			str("18446744073709551616")},
 		{"uint_number_above_int64", "uint_big", "ucond", num(1e19)},
 		{"uint_negative", "uint_big", "ucond", str("-5")},
+		// A NaN the expression makes itself: a relation with a NaN
+		// operand is false in cel-go, so the negation grants
+		// (cel4postgres raised an error before 0.1.1).
+		{"nan_relation_string", "nan_rel", "ncond", str("1.5")},
+		{"nan_relation_number", "nan_rel", "ncond", num(2)},
 	}
 
 	type outcome struct {
@@ -91,6 +102,7 @@ func TestConditionParamNumericEdges(t *testing.T) {
 			tkc("doc:req", "dbl", "user:anne", "dcond", nil),
 			tkc("doc:req", "int_max", "user:anne", "icond", nil),
 			tkc("doc:req", "uint_big", "user:anne", "ucond", nil),
+			tkc("doc:req", "nan_rel", "user:anne", "ncond", nil),
 		})
 		for _, c := range cases {
 			var o outcome
