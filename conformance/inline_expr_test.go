@@ -51,20 +51,27 @@ func inlineExpressionCases() ([]string, error) {
 }
 
 // The imported upstream runners start their own subtests and
-// cannot call skiplist.Skip, so their inline-expression cases
-// are removed with -test.skip before m.Run. Any -skip the caller
-// passed is kept as another alternative.
+// cannot call skiplist.Skip, so their inline-expression cases,
+// and the list_users runner's PIN-LU-1 cases, are removed with
+// -test.skip before m.Run. Any -skip the caller passed is kept as
+// another alternative.
 func skipImportedInlineCases() error {
 	names, err := inlineExpressionCases()
-	if err != nil || len(names) == 0 {
+	if err != nil {
 		return err
 	}
-	quoted := make([]string, len(names))
-	for i, n := range names {
-		quoted[i] = regexp.QuoteMeta(n)
+	alt := func(names []string) string {
+		quoted := make([]string, len(names))
+		for i, n := range names {
+			quoted[i] = regexp.QuoteMeta(n)
+		}
+		return "^(" + strings.Join(quoted, "|") + ")(_ctxTuples)?$"
 	}
-	pattern := "TestImported.*Runners/RunAll.*/.*/^(" +
-		strings.Join(quoted, "|") + ")(_ctxTuples)?$"
+	pattern := "TestImportedListUsersRunners/RunAll/ListUsers/" +
+		alt(pinLU1Cases)
+	if len(names) > 0 {
+		pattern += "|TestImported.*Runners/RunAll.*/.*/" + alt(names)
+	}
 	if prev := flag.Lookup("test.skip").Value.String(); prev != "" {
 		pattern = prev + "|" + pattern
 	}
@@ -92,8 +99,36 @@ func TestImportedRunnerExclusions(t *testing.T) {
 					skiplist.Skip(t, inlineExprReason)
 				})
 			}
+			if runner != "ListUsers" {
+				return
+			}
+			for _, n := range pinLU1Cases {
+				t.Run(n, func(t *testing.T) {
+					if !inCorpus(t, n) {
+						t.Fatalf("PIN-LU-1 case %s is not in the "+
+							"corpus; drop it from pinLU1Cases", n)
+					}
+					skiplist.Skip(t, pinLU1Reason)
+				})
+			}
 		})
 	}
+}
+
+func inCorpus(t *testing.T, name string) bool {
+	t.Helper()
+	files, err := corpus.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		for _, tc := range f.Tests {
+			if tc.Name == name {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // PIN-EXPR-1, refusing: the engine refuses a model with an inline

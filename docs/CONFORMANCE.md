@@ -1,7 +1,7 @@
 # Conformance
 
 What "conformant" claims, what it excludes, and every knowing
-divergence. The conformance target is **openfga/openfga v1.22.1**,
+divergence. The conformance target is **openfga/openfga v1.23.1**,
 pinned everywhere at once — the compose oracle image, the corpus
 the harness replays, and every source citation name the same
 version and are bumped together or not at all. Every claim below
@@ -147,9 +147,9 @@ sides answer, in a different form.
 | PIN-ID-4 | Store/model ids are uuidv7; upstream-shaped ULID ids are refused as not-found, and ids never transfer between engines | refusing | TestPinnedULIDModelID |
 | PIN-READ-1 | A read continuation token reused under a changed filter is refused (2007); upstream's positional token silently continues at that offset under the new filter | refusing | TestPinnedReadTokenFilter |
 | PIN-CTX-1 | The condition-context write boundary is 32768 bytes of jsonb-normalized text; upstream's is 32768 proto bytes — number-heavy contexts refuse here and pass there, near-boundary strings flip at slightly different lengths | different-boundary | TestPinnedContextBoundary |
-| PIN-LU-1 | `list_users` of a wildcard minus a nested exclusion that removes nobody (`everyone but not (banned but not suspended)`, bob both banned and suspended): upstream lists `user:bob` beside `user:*`, the engine `user:*` alone. Both grant bob; the form differs, not who has access (measured identically at v1.19.0) | different answer | TestPinnedListUsersRedundantUser |
-| PIN-COST-1 | **Granting, accepted until cel4postgres closes it ([emfga/cel4postgres#16](https://github.com/emfga/cel4postgres/issues/16)).** Upstream evaluates every condition under a runtime CEL cost limit of 100 and refuses 2000 past it — through the expression (nested comprehensions) or its inputs (a 5000-character string given to `contains`). cel4postgres has no cost accounting, so the engine evaluates and answers | granting | TestPinnedConditionCostLimit |
-| PIN-EXPR-1 | Inline conditions (`[user with $expression]`): upstream with the experimental `inline_expressions` flag accepts the model and evaluates the CEL expression each tuple carries, and its v1.22.1 corpus exercises that. The engine refuses any such model at write with 2000, as stock upstream (flag off, the oracle's configuration) does; the oracle refusing too is asserted, so the pin turns red if upstream turns the feature on by default | refusing | TestPinnedInlineExpressionRefused |
+| PIN-LU-1 | `list_users` of a wildcard minus a nested exclusion that removes nobody (`everyone but not (banned but not suspended)`, bob both banned and suspended): upstream lists `user:bob` beside `user:*`, the engine `user:*` alone. Both grant bob; the form differs, not who has access (measured identically at v1.19.0). The v1.23.1 corpus asserts the same form in three cases (`pinLU1Cases`), which the replay holds to it: both answers hold the wildcard and the engine's check grants every user it leaves out | different answer | TestPinnedListUsersRedundantUser, TestListUsersCorpus |
+| PIN-COST-1 | **Granting, accepted until cel4postgres closes it ([emfga/cel4postgres#16](https://github.com/emfga/cel4postgres/issues/16)).** Upstream evaluates every condition under a runtime CEL cost limit of 100 and refuses 2000 past it — through the expression (nested comprehensions) or its inputs (a 20000-character string given to `contains`; 5000 sufficed before cel-go v0.33). cel4postgres has no cost accounting, so the engine evaluates and answers | granting | TestPinnedConditionCostLimit |
+| PIN-EXPR-1 | Inline conditions (`[user with $expression]`): upstream with the experimental `inline_expressions` flag accepts the model and evaluates the CEL expression each tuple carries, and its v1.23.1 corpus exercises that. The engine refuses any such model at write with 2000, as stock upstream (flag off, the oracle's configuration) does; the oracle refusing too is asserted, so the pin turns red if upstream turns the feature on by default | refusing | TestPinnedInlineExpressionRefused |
 | PIN-DEPTH-1 | Upstream picks a check strategy per relation: its default resolver refuses the 25th dispatch, its recursive resolver (simple self-recursive relations, chosen from the weighted graph) admits it and refuses the 26th. The engine refuses the 25th dispatch on every relation, so on recursive-resolver relations it answers 2002 exactly at 25 dispatches where upstream grants; on default-resolver relations both sides agree (`TestProbeDefaultResolverBoundary`). Past the boundary upstream's recursive path may also answer an absent user false at any depth on a minimal store, where the engine refuses 2002. The engine never grants where upstream refuses; its limit is a constant matching upstream's default resolve-node limit of 25 | refusing | TestPinnedDeepRecursionStrategy |
 
 Condition-layer divergences (measured or by construction; none
@@ -220,7 +220,11 @@ corpus-visible):
   expanded over a registered subject table, exclusions applied),
   which upstream's `ListUsers` does not, so its wildcard cases are
   compared with a per-subject `check` rather than with the
-  oracle's `{wildcard}` answer. For an opted-in store, `check`,
+  oracle's `{wildcard}` answer. So are cases whose data holds a
+  wildcard the answer does not show (an intersection or exclusion
+  above it removes it): the functions compose final lists, so an
+  operand's wildcard still needs the subject source an
+  application registers for such a type. For an opted-in store, `check`,
   `batch_check`, `list_objects` and `streamed_list_objects` on the
   latest model are answered through these functions and replay
   through the same corpora; `list_users` is not, so its response

@@ -32,11 +32,11 @@ func TestCorpusInventory(t *testing.T) {
 				feat.ListUsers
 		}
 	}
-	// Counted at openfga v1.22.1.
-	if tests != 171 || stages != 198 || assertions != 1264 {
+	// Counted at openfga v1.23.1.
+	if tests != 187 || stages != 214 || assertions != 1332 {
 		t.Fatalf(
 			"corpus inventory drifted: %d tests, %d stages, "+
-				"%d assertions (want 171/198/1264)",
+				"%d assertions (want 187/214/1332)",
 			tests, stages, assertions,
 		)
 	}

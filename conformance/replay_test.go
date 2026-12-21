@@ -504,7 +504,9 @@ func runListUsersReplay(
 				t.Run(fmt.Sprintf("assertion_%d", i),
 					func(t *testing.T) {
 						if mode.compiled() &&
-							hasWildcard(assertion.Expectation) {
+							(hasWildcard(assertion.Expectation) ||
+								meetsWildcard(tc.Stages[:stageNum+1],
+									assertion)) {
 							runListUsersWildcardCompiled(t, rng, sides,
 								tc.Stages[:stageNum+1], assertion,
 								ctxVariant)
@@ -520,7 +522,8 @@ func runListUsersReplay(
 }
 
 // runListUsersWildcardCompiled replays a list_users assertion whose
-// answer holds a typed wildcard. The oracle still answers the
+// answer holds a typed wildcard, or whose data does (meetsWildcard).
+// The oracle still answers the
 // corpus expectation; __subjects instead returns the final list
 // (decision 8), so the store registers a subject source — every id
 // of the filter type the stages and the request mention, plus ids
@@ -628,6 +631,30 @@ func runListUsersWildcardCompiled(
 	reportGeneric(t, sides[0])
 }
 
+// meetsWildcard reports whether the data holds a wildcard of the
+// assertion's filter type. __subjects then needs a subject source
+// even when the answer has no wildcard (an intersection or
+// exclusion above it removes the wildcard, but the generated
+// functions compose final lists, so an operand's wildcard is still
+// expanded), and docs/INSTALL.md tells an application to register
+// one: without it the function raises. The replay plays that part.
+func meetsWildcard(
+	stages []*corpus.Stage, a *corpus.ListUsersAssertion,
+) bool {
+	wild := a.Request.Filters[0] + ":*"
+	if a.ErrorCode != 0 || strings.Contains(wild, "#") {
+		return false
+	}
+	for _, st := range stages {
+		for _, k := range st.Tuples {
+			if k.GetUser() == wild {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func hasWildcard(users []string) bool {
 	for _, u := range users {
 		if strings.HasSuffix(u, ":*") {
@@ -730,6 +757,10 @@ func runListUsersAssertion(
 		want := append([]string{}, a.Expectation...)
 		sort.Strings(got)
 		sort.Strings(want)
+		if s.name != "oracle" && pinnedRedundantCase(t) {
+			checkRedundantPin(t, s, a, req, got, want)
+			continue
+		}
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: users %v, want %v (seed %d)",
 				s.name, got, want, suiteSeed)

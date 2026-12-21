@@ -1,5 +1,5 @@
 {
-  "pin": "v1.22.1",
+  "pin": "v1.23.1",
   "files": [
     "internal/validation/validation.go",
     "pkg/tuple/tuple.go",

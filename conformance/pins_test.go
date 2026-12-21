@@ -375,7 +375,10 @@ condition has_a(x: string) {
 		tkc("doc:1", "heavy", "user:anne", "nested", nil),
 		tkc("doc:1", "light", "user:anne", "has_a", nil),
 	}
-	long := strings.Repeat("b", 5000) + "a"
+	// cel-go v0.33 (upstream v1.23.0) charges contains less per
+	// character: at v1.23.1 a 5000-character input passes and a
+	// 20000-character one exceeds the limit.
+	long := strings.Repeat("b", 20000) + "a"
 	for _, sd := range bothSides(t, "pin-cost") {
 		t.Run(sd.name, func(t *testing.T) {
 			store, model := setup(t, sd.client, dsl, tuples)
