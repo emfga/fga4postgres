@@ -5,7 +5,7 @@
 #
 # BASE_IMAGE must match compose.yaml's pinned image; the workflow
 # extracts it from there so the two cannot drift.
-ARG BASE_IMAGE=postgres:18-alpine
+ARG BASE_IMAGE=postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
 FROM ${BASE_IMAGE}
 
 # Pinned like every other reference: a bump is a deliberate change.

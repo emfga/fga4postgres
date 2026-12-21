@@ -42,6 +42,12 @@
   ],
   "packageRules": [
     {
+      "description": "PostgreSQL stays on major 18 until 19 is generally available on AWS RDS, where the managed-install claim is held",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["postgres"],
+      "allowedVersions": "/^18([.-]|$)/"
+    },
+    {
       "description": "One PR for all GitHub Actions bumps, not one per action per digest",
       "matchManagers": ["github-actions"],
       "matchDepTypes": ["action"],
