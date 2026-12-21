@@ -58,6 +58,23 @@ so a condition that only compiled because an extension function
 such as a `strings` method had leaked in is now refused, as
 OpenFGA refuses it. A fresh install was never affected.
 
+Upgrading to 0.4.0 refuses non-finite `double` condition
+parameters ("Inf", "-inf", "Infinity", "NaN" and their other
+spellings), as OpenFGA v1.23.0 does: an infinity inverted negated
+bounds such as `!(x > 1000.0)` and granted. New writes carrying one
+refuse with 2000. A tuple already stored with one keeps its row,
+but evaluating its condition now refuses with 2000 instead of
+answering. This lists the tuples that may carry one (a `string`
+parameter spelled that way matches too):
+
+```sql
+SELECT * FROM fga.tuple
+WHERE condition_context IS NOT NULL
+  AND jsonb_path_exists(condition_context,
+    '$.** ? (@.type() == "string" && @ like_regex
+      "^\\s*[+-]?(inf(inity)?|nan)\\s*$" flag "i")');
+```
+
 From a checkout instead of a release:
 
 ```sh
