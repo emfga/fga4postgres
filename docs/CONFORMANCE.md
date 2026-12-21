@@ -65,6 +65,36 @@ All planned v1 APIs are implemented. Current verified surface:
   reached through a userset leaked back) never leaked here; the
   fixed oracle and the engine agree on that family
   (`TestListUsersNestedWildcardExclusion`), apart from PIN-LU-1.
+- Upstream's v1.23.0 advisories, each measured against the
+  engine at the pin:
+  - GHSA-m562-64rh-w5h6 (a conditioned wildcard beside a
+    concrete user of the same type, reached through a userset or
+    tuple-to-userset): the engine never answered wrongly; the
+    cases upstream added to the corpus pass for check and
+    list_objects.
+  - GHSA-ff83-98vv-96mp (list_users with nested exclusions):
+    the engine never over-granted. It under-granted one shape
+    upstream added: a direct wildcard beside a userset whose own
+    exclusion excepts a user (`[user:*, group#allowed]`) kept
+    that exception; the direct wildcard now clears it, and
+    compiled `__subjects` now keeps the subtract side's
+    exceptions of a wildcard minus a wildcard. Three new cases
+    differ in form only and join PIN-LU-1.
+  - GHSA-vqr9-86pc-9932 (int/uint parameters outside their
+    range): the engine refused out-of-range ints already; uint
+    parameters now span the whole uint64 range, as upstream's
+    do since the fix.
+  - GHSA-jrgh-3793-rjvj (a double parameter spelled `"-Inf"`):
+    the engine was affected. PostgreSQL's float parser accepts
+    every infinity and NaN spelling, so `!(x > 1000.0)` granted;
+    non-finite doubles now refuse at conversion, in request and
+    tuple context and at write. `TestConditionParamNumericEdges`
+    runs all of it differentially.
+  - GHSA-637h-v79h-mvqf (an operand settled false at a deadline,
+    or cached by a cancelled check): not reachable. The engine
+    has no deadline or cross-call cache; `statement_timeout`
+    cancels the statement, which no resolver handler catches
+    (`TestDeadlineIsAnError`).
 - Tuple `write`/`delete`: the full refusal matrix runs
   differentially (`TestWriteGateMatrix`) — the operation cap
   (2053), in-request duplicates across both lists (2004), the
