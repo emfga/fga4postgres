@@ -175,6 +175,7 @@ AS $$
 DECLARE
   tn text := coalesce(decl ->> 'type_name', 'TYPE_NAME_ANY');
   n numeric;
+  d double precision;
   ts timestamptz;
   frac numeric;
   total numeric := 0;
@@ -199,8 +200,10 @@ BEGIN
     RETURN jsonb_build_object('@t', 'int', 'v', n);
   WHEN 'TYPE_NAME_UINT' THEN
     n := (val #>> '{}')::numeric;
+    -- The whole uint64 range, as upstream converts it since
+    -- v1.23.0 (GHSA-vqr9-86pc-9932 stopped it clamping).
     IF n <> trunc(n) OR n < 0
-       OR n > 9223372036854775807 THEN
+       OR n > 18446744073709551615 THEN
       RAISE EXCEPTION 'value % is not a uint64', n
         USING ERRCODE = 'YF100';
     END IF;
@@ -211,13 +214,20 @@ BEGIN
         USING ERRCODE = 'YF100';
     END IF;
     BEGIN
-      RETURN jsonb_build_object('@t', 'double', 'v',
-        to_jsonb(((val #>> '{}')::double precision)));
+      d := (val #>> '{}')::double precision;
     EXCEPTION WHEN numeric_value_out_of_range
              OR invalid_text_representation THEN
       RAISE EXCEPTION 'value % is out of range for a double',
         val USING ERRCODE = 'YF100';
     END;
+    -- PostgreSQL parses "Infinity", "-inf" and "NaN"; upstream
+    -- refuses every non-finite value (GHSA-jrgh-3793-rjvj: an
+    -- infinity inverts a negated bound such as !(x > 1000.0)).
+    IF d IN ('Infinity', '-Infinity') OR d = 'NaN' THEN
+      RAISE EXCEPTION 'value % cannot be represented as a double',
+        val USING ERRCODE = 'YF100';
+    END IF;
+    RETURN jsonb_build_object('@t', 'double', 'v', to_jsonb(d));
   WHEN 'TYPE_NAME_STRING' THEN
     IF jsonb_typeof(val) <> 'string' THEN
       RAISE EXCEPTION 'expected a string value'
